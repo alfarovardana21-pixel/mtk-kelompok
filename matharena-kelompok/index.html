@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MathArena: Kompetisi Matematika SMA</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="style.css?v=1" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">∑ ∫</span>
+      <div>
+        <h1>MathArena SMA</h1>
+        <small class="brand-sub">Kompetisi Kelompok Matematika Kelas 10 – 12</small>
+      </div>
+    </div>
+    <button id="btnOpenAdmin" class="btn-ghost">🔒 Panel Guru</button>
+  </header>
+
+  <main class="container">
+    <!-- LOBBY & KLASEMEN KELOMPOK -->
+    <section id="viewLobby" class="grid-lobby">
+      <div class="card">
+        <h2>Gabung Arena Kuis</h2>
+        <p class="subtitle">Pilih kelompokmu dan jawab soal secepat mungkin untuk menyumbang poin tim!</p>
+        <form id="formStart">
+          <div class="form-group">
+            <label for="inputNama">Nama Siswa</label>
+            <input type="text" id="inputNama" placeholder="Contoh: Alfaro" required maxlength="30" />
+          </div>
+          <div class="form-group">
+            <label for="selectKelompok">Pilih Kelompok (Aktif: <span id="labelJumlahKelompok">5</span> Kelompok)</label>
+            <select id="selectKelompok" required></select>
+          </div>
+          <div class="form-group">
+            <label for="selectMateri">Pilih Materi / Tingkat Kelas</label>
+            <select id="selectMateri">
+              <option value="ALL">Semua Materi (Campuran Kelas 10–12)</option>
+              <option value="TINGKAT:Kelas 10">Semua Materi Kelas 10</option>
+              <option value="TINGKAT:Kelas 11">Semua Materi Kelas 11</option>
+              <option value="TINGKAT:Kelas 12">Semua Materi Kelas 12</option>
+              <optgroup label="Per Bab Materi" id="optgroupMateri"></optgroup>
+            </select>
+          </div>
+          <button type="submit" class="btn-primary w-full" id="btnStart" disabled>Memuat Bank Soal...</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>🏆 Klasemen Langsung</h2>
+          <span class="live-dot">LIVE</span>
+        </div>
+
+        <div class="tab-bar">
+          <button type="button" class="tab-btn active" id="tabTeamLobby">🏁 Klasemen Kelompok</button>
+          <button type="button" class="tab-btn" id="tabSoloLobby">⚡ Top Individu</button>
+        </div>
+
+        <div id="teamLeaderboardLobby" class="team-race-list">
+          <p class="text-center subtitle">Memuat skor kelompok...</p>
+        </div>
+
+        <div id="soloLeaderboardLobby" class="table-wrap hidden">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Nama</th>
+                <th>Kelompok</th>
+                <th>Materi</th>
+                <th>Skor</th>
+              </tr>
+            </thead>
+            <tbody id="lobbySoloBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ARENA KUIS -->
+    <section id="viewQuiz" class="hidden">
+      <div class="quiz-hud">
+        <div class="hud-item">Soal <strong id="hudProgress">1/10</strong></div>
+        <div class="hud-item"><span id="hudGroupBadge" class="group-pill">Kelompok 1</span></div>
+        <div class="hud-item timer-box">⏱ <strong id="hudTimer">60</strong>d</div>
+        <div class="hud-item">Skor: <strong id="hudScore">0</strong></div>
+      </div>
+
+      <div class="progress-track">
+        <div class="progress-fill" id="progressBar"></div>
+      </div>
+
+      <div class="card question-card">
+        <div class="question-meta" id="questionMeta">Kelas 12 • Integral</div>
+        <div id="questionText" class="math-content question-body"></div>
+
+        <div class="options-grid" id="optionsContainer">
+          <button class="option-btn opt-a" data-opt="A"><span class="opt-label">A</span><span class="opt-text" id="textOptA"></span></button>
+          <button class="option-btn opt-b" data-opt="B"><span class="opt-label">B</span><span class="opt-text" id="textOptB"></span></button>
+          <button class="option-btn opt-c" data-opt="C"><span class="opt-label">C</span><span class="opt-text" id="textOptC"></span></button>
+          <button class="option-btn opt-d" data-opt="D"><span class="opt-label">D</span><span class="opt-text" id="textOptD"></span></button>
+        </div>
+
+        <div id="feedbackBox" class="feedback-box hidden">
+          <h3 id="feedbackTitle"></h3>
+          <p id="feedbackExplanation" class="math-content"></p>
+          <button id="btnNext" class="btn-primary">Soal Berikutnya →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- HASIL AKHIR -->
+    <section id="viewResult" class="hidden">
+      <div class="card result-card">
+        <h2>Kuis Selesai!</h2>
+        <p class="subtitle" id="resultPlayerInfo"></p>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span>Kontribusi Poin</span>
+            <strong id="resScore">0</strong>
+          </div>
+          <div class="stat-box">
+            <span>Jawaban Benar</span>
+            <strong id="resCorrect">0/0</strong>
+          </div>
+          <div class="stat-box">
+            <span>Total Waktu</span>
+            <strong id="resTime">0d</strong>
+          </div>
+        </div>
+
+        <div class="card-header" style="margin-top: 1.5rem;">
+          <h3>🏁 Klasemen Kelompok Terbaru</h3>
+          <span class="live-dot">LIVE</span>
+        </div>
+        <div id="teamLeaderboardResult" class="team-race-list"></div>
+
+        <button id="btnRestart" class="btn-primary w-full" style="margin-top: 1.5rem;">Kembali ke Lobby</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL PANEL GURU -->
+  <div id="modalAdmin" class="modal hidden">
+    <div class="modal-content card">
+      <div class="card-header">
+        <h2>Panel Kontrol Guru</h2>
+        <button id="btnCloseAdmin" class="btn-ghost">✕</button>
+      </div>
+
+      <div class="tab-bar">
+        <button type="button" class="tab-btn active" id="tabBtnAdd">+ Tambah Soal</button>
+        <button type="button" class="tab-btn" id="tabBtnManage">📋 Hapus Soal (<span id="adminQuestionCount">0</span>)</button>
+        <button type="button" class="tab-btn" id="tabBtnSettings">⚙️ Kelompok & Reset</button>
+      </div>
+
+      <!-- TAB 1: TAMBAH SOAL -->
+      <div id="adminTabAdd">
+        <div class="math-toolbar" id="mathToolbar">
+          <button type="button" class="tool-btn accent" onmousedown="event.preventDefault()" data-wrap="$">$...$ Rumus</button>
+          <button type="button" class="tool-btn" onmousedown="event.preventDefault()" data-latex="\lim_{x \to } " data-offset="11">lim</button>
+          <button type="button" class="tool-btn" onmousedown="event.preventDefault()" data-latex="\int  \,dx" data-offset="5">∫ dx</button>
+          <button type="button" class="tool-btn" onmousedown="event.preventDefault()" data-latex="\int_{}^{}  \,dx" data-offset="6">∫ₐᵇ dx</button>
+          <button type="button" class="tool-btn" onmousedown="event.preventDefault()" data-latex="\frac{}{}" data-offset="6">a/b</button>
+          <button type="button" class="tool-btn" onmousedown="event.preventDefault()" data-latex="^{}" data-offset="2">xⁿ</button>
+          <button type="button" class="tool-btn" onmousedown="event.preventDefault()" data-latex="\sqrt{}" data-offset="6">√x</button>
+          <button type="button" class="tool-btn" onmousedown="event.preventDefault()" data-latex="{}^{}\log " data-offset="4">log</button>
+          <button type="button" class="tool-btn" onmousedown="event.preventDefault()" data-latex="\sin " data-offset="5">sin</button>
+          <button type="button" class="tool-btn" onmousedown="event.preventDefault()" data-latex="\cos " data-offset="5">cos</button>
+          <button type="button" class="tool-btn" onmousedown="event.preventDefault()" data-latex=" + C" data-offset="4">+ C</button>
+        </div>
+
+        <form id="formAddQuestion">
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Tingkat Kelas</label>
+              <select id="inTingkat">
+                <option value="Kelas 10">Kelas 10</option>
+                <option value="Kelas 11">Kelas 11</option>
+                <option value="Kelas 12" selected>Kelas 12</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Materi / Bab</label>
+              <input type="text" id="inMateri" list="listMateriSaran" placeholder="Contoh: Limit / Pemfaktoran / Kalkulus" required />
+              <datalist id="listMateriSaran">
+                <option value="Pemfaktoran"></option>
+                <option value="Eksponen & Logaritma"></option>
+                <option value="Trigonometri"></option>
+                <option value="Fungsi Kuadrat"></option>
+                <option value="Limit"></option>
+                <option value="Turunan (Kalkulus)"></option>
+                <option value="Barisan & Deret"></option>
+                <option value="Integral (Kalkulus)"></option>
+                <option value="Matriks"></option>
+                <option value="Statistika & Peluang"></option>
+              </datalist>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Pertanyaan</label>
+            <textarea id="inPertanyaan" class="math-input" rows="2" placeholder="Contoh: Tentukan nilai dari $\lim_{x \to 2} \frac{x^{2}-4}{x-2}$" required></textarea>
+          </div>
+          <div class="grid-2">
+            <div class="form-group"><label>Opsi A</label><input type="text" id="inA" class="math-input" placeholder="$4$" required /></div>
+            <div class="form-group"><label>Opsi B</label><input type="text" id="inB" class="math-input" placeholder="$2$" required /></div>
+            <div class="form-group"><label>Opsi C</label><input type="text" id="inC" class="math-input" placeholder="$0$" required /></div>
+            <div class="form-group"><label>Opsi D</label><input type="text" id="inD" class="math-input" placeholder="$-4$" required /></div>
+          </div>
+          <div class="form-group">
+            <label>Kunci Jawaban</label>
+            <select id="inKunci">
+              <option value="A">A</option>
+              <option value="B">B</option>
+              <option value="C">C</option>
+              <option value="D">D</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Pembahasan Langkah demi Langkah</label>
+            <textarea id="inPembahasan" class="math-input" rows="2" placeholder="Tuliskan cara penyelesaian singkat..." required></textarea>
+          </div>
+
+          <div class="preview-box">
+            <small>Preview Tampilan Rumus:</small>
+            <div id="latexPreview" class="math-content">-</div>
+          </div>
+
+          <button type="submit" class="btn-primary w-full" style="margin-top: 1rem;">Simpan Soal ke Database</button>
+        </form>
+      </div>
+
+      <!-- TAB 2: KELOLA & HAPUS SOAL -->
+      <div id="adminTabManage" class="hidden">
+        <div class="form-group">
+          <label>Filter Materi</label>
+          <select id="filterManageMateri">
+            <option value="ALL">Semua Soal</option>
+          </select>
+        </div>
+        <div id="adminQuestionList" class="manage-list"></div>
+      </div>
+
+      <!-- TAB 3: PENGATURAN KELOMPOK & RESET -->
+      <div id="adminTabSettings" class="hidden">
+        <div class="form-group">
+          <label for="selectJumlahKelompok">Jumlah Kelompok Aktif di Kelas (3 – 7 Kelompok)</label>
+          <select id="selectJumlahKelompok">
+            <option value="3">3 Kelompok (Kelompok 1 – 3)</option>
+            <option value="4">4 Kelompok (Kelompok 1 – 4)</option>
+            <option value="5" selected>5 Kelompok (Kelompok 1 – 5)</option>
+            <option value="6">6 Kelompok (Kelompok 1 – 6)</option>
+            <option value="7">7 Kelompok (Kelompok 1 – 7)</option>
+          </select>
+        </div>
+        <button type="button" id="btnSaveSettings" class="btn-primary w-full">Simpan Jumlah Kelompok</button>
+
+        <hr class="divider" />
+
+        <h3 style="margin-bottom: 0.4rem; color: #fca5a5;">Mulai Babak / Kelas Baru</h3>
+        <p class="subtitle">Hapus seluruh skor di klasemen kelompok & individu saat berganti kelas atau memulai babak baru.</p>
+        <button type="button" id="btnResetLeaderboard" class="btn-danger w-full">🗑️ Reset Semua Skor Klasemen</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=1"></script>
+</body>
+</html>
